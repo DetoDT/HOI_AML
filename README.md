@@ -27,11 +27,42 @@ Once for the whole group: create the Google Drive folder `HOI_AML`, share it, an
 | `notebooks/` | Colab notebooks. `00_setup.ipynb` starts every session |
 | `train.py`, `eval.py` | Training and evaluation |
 
+## Branches
+
+```
+master        stable version, updated at the Wednesday sync points
+└── dev       common branch for the intermediate steps
+    ├── <your-name>   one personal branch each
+    └── ...
+```
+
+Create your branch once, starting from `dev`:
+
+```bash
+git clone git@github.com:DetoDT/HOI_AML.git && cd HOI_AML
+git switch dev
+git switch -c your-name
+git push -u origin your-name
+```
+
+Every day, on your branch:
+
+```bash
+git fetch origin && git merge origin/dev   # get the work of the others
+# ... edit ...
+git add <files> && git commit -m "Short message in English"
+git push
+```
+
+- **Your branch → `dev`:** open a pull request as soon as a task is finished, because others may be waiting for it. GitHub proposes `master` as the base: **change it to `dev`**. Choose "Create a merge commit" (not "Squash"), otherwise the next merges of the same branch will conflict.
+- **`dev` → `master`:** one pull request at each Wednesday sync point, after checking together that `dev` works.
+- Never commit directly to `master` or `dev`.
+
 ## Working rules
 
 - Files, commit messages and code comments are in English. The only exception is the action plan.
 - Run scripts from the root of the repository, as modules: `python -m utils.check_setup`.
 - Develop on `fake_batch()` until the real data is ready, and run `check_batch()` on real batches.
 - Each file has one owner (see the action plan). `data/contract.py` and `utils/constants.py` belong to everyone: change them only after agreeing with the group.
-- Make small commits, and run `git pull` before `git push`.
+- Make small commits.
 - Never commit datasets, weights or MANO files. Clear the notebook outputs before committing if they are large.

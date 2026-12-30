@@ -95,6 +95,8 @@ Per PAV il PDF riporta sia 8,80 (Tabelle 2 e 4) sia 9,93 (pagina 6). Puntiamo a 
 
 I file comuni si cambiano solo d'accordo con il gruppo. `dataset/` e `checkpoints/` restano fuori da Git (Lab 3: mai caricare dataset su GitHub). Codice, commenti, commit e gli altri file sono in inglese; solo questo piano è in italiano.
 
+**Branch:** `master` (versione stabile) → `dev` (branch comune per gli step intermedi) → un branch personale a testa, creato da `dev`. Chi finisce un task apre subito una pull request verso `dev`, così chi lo aspetta può partire. `dev` passa in `master` ai punti di sincronizzazione del mercoledì. I comandi sono nel README.
+
 ## 4. Convenzioni comuni
 
 Tutto in **metri**, nel **sistema della camera**, sempre in **mano destra canonica**. Le metriche convertono in mm. Il riferimento è `data/contract.py`.
@@ -231,7 +233,7 @@ L_relativa = MSE su (traslazione oggetto − traslazione mano)
 
 ## 7. Punti di sincronizzazione
 
-Ogni mercoledì, dopo l'incontro con la TA (17:00–18:00).
+Ogni mercoledì, dopo l'incontro con la TA (17:00–18:00). Se `dev` funziona, lo si unisce a `master`.
 
 | Data | Deve essere pronto | Decisione da prendere |
 |---|---|---|
