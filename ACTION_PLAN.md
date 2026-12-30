@@ -1,260 +1,260 @@
 # Action Plan: HOI Pose Estimation (AML 2026-27)
 
-Group: Nello, Alessio, Riccardo, Francesco. Period: **Wed 30 December 2026 – Sat 30 January 2027**.
-Work is finished by Wed 27 January; 28–30 January is buffer.
+Gruppo: Nello, Alessio, Riccardo, Francesco. Periodo: **mer 30 dicembre 2026 – sab 30 gennaio 2027**.
+Lavoro finito entro mer 27 gennaio; 28–30 gennaio sono margine.
 
-## 1. Summary
+## 1. In sintesi
 
-- **What we deliver:** PyTorch code with the notebooks and scripts to reproduce the results, and the report with the required discussions.
-- **What we do:** the 3 mandatory parts plus **one** extension, **Contact Pose Estimation (ContactNet)**.
-- **Minimum goal:** beat the Baseline row of Table 2 on all 10 metrics.
-- **How we split the work:** 4 parallel tracks of 13 person-days each (about 3 days a week). Every file has one owner.
-- **How we avoid waiting for each other:** the data format and the conventions are fixed from day one (section 4). Everyone works on fake data until the real data arrives.
+- **Cosa consegniamo:** codice PyTorch con notebook/script per riprodurre i risultati, e il report con le discussioni richieste.
+- **Cosa facciamo:** le 3 parti obbligatorie più **una sola** estensione, **Contact Pose Estimation (ContactNet)**.
+- **Obiettivo minimo:** battere la riga Baseline della Tabella 2 su tutte e 10 le metriche.
+- **Come ci dividiamo:** 4 filoni paralleli da 13 giornate-persona ciascuno (circa 3 giorni a settimana). Ogni file ha un solo proprietario.
+- **Come evitiamo di aspettarci:** formato dei dati e convenzioni sono fissati dal primo giorno (sezione 4). Ognuno lavora su dati finti finché non arrivano quelli veri.
 
-| | Track | Part of the project |
+| | Filone | Parte del progetto |
 |---|---|---|
-| **Alessio** | Data and ContactNet | Part 1 (dataset, split, augmentation), extension |
-| **Riccardo** | Geometry and visualization | Part 1 (active object, inspection), ADD/PD, qualitative results |
-| **Nello** | HaMeR | All of Part 2, features for Part 3, reproducibility |
-| **Francesco** | HOI model and evaluation | Hand metrics, Part 3, error analysis |
+| **Alessio** | Dati e ContactNet | Parte 1 (dataset, split, augmentation), estensione |
+| **Riccardo** | Geometria e visualizzazione | Parte 1 (oggetto attivo, ispezione), ADD/PD, risultati qualitativi |
+| **Nello** | HaMeR | Parte 2 completa, feature per la Parte 3, riproducibilità |
+| **Francesco** | Modello HOI e valutazione | Metriche mano, Parte 3, analisi errori |
 
-The names follow the questions already asked on Discord (Alessio about the split, Nello about compute). The tracks have the same weight, so you can swap them, but only until 31 December.
+I nomi seguono le domande già fatte su Discord (Alessio sullo split, Nello sul calcolo). I filoni hanno lo stesso peso, quindi potete scambiarveli, ma solo entro il 31 dicembre.
 
-**Why ContactNet and not the other extensions.** Part 1 already needs the contact labels to find the active object, and only a small MLP is trained on frozen features. Multi-view needs a new fusion architecture; Knowledge Distillation needs training another backbone. Both are much heavier on Colab.
+**Perché ContactNet e non le altre estensioni.** Le etichette di contatto servono già nella Parte 1 per trovare l'oggetto attivo, e si allena solo un piccolo MLP su feature congelate. Multi-view richiede una nuova architettura di fusione; Knowledge Distillation richiede di allenare un altro backbone. Entrambe pesano molto di più su Colab.
 
-## 2. Technical choices
+## 2. Scelte tecniche
 
-### Already decided
+### Già decise
 
-| Topic | Choice | Source |
+| Tema | Scelta | Fonte |
 |---|---|---|
-| Split | By scene: 80 train / 10 val / 10 test. **Train = trials 1–4 of each object; val and test = the 20 fifth trials** | Q&A + DexYCB code: the official `s0` split, used to train HaMeR, leaves out exactly the fifth trials |
-| Val/test balance | Pairs of similar objects, one in val and one in test (below), keeping left and right hands even | Q&A (answer to Alessio) |
-| Active object | Mesh-to-mesh hand-object distance ≤ 5 mm | PDF + Q&A (2–5 mm) |
-| Discarded frames | `joint_3d == -1`; no 2D joint inside 640×480 | Q&A (answer to Michele) |
-| Crops | Centered on the hand, from the ground truth. No detector | TA presentation: "Use the GT to generate the data that you need […] (e.g. the crops, key points, etc)" |
-| Augmentation (train only) | ColorJitter and GaussianBlur, plus RandomGrayscale, RandomErasing and a small crop jitter | PDF + Q&A + Lab 1 |
-| No random flips or rotations | They would change the 3D labels and the hand side | – |
-| HOI model | Frozen HaMeR ViT encoder → average pooling → shared projection → 3 MLP heads | PDF, text of Part 3 |
-| Loss | Multi-task MSE | PDF |
-| Repo structure, W&B, Colab | Structure of `lab-project-skeleton`, in a private repo (a fork would be public) | Lab 3 + Q&A |
+| Split | Per scena: 80 train / 10 val / 10 test. **Train = prove 1–4 di ogni oggetto; val e test = le 20 quinte prove** | Q&A + codice DexYCB: lo split ufficiale `s0`, usato per HaMeR, esclude proprio le quinte prove |
+| Bilanciamento val/test | Coppie di oggetti simili, uno in val e uno in test (sotto), tenendo pari anche mani destre e sinistre | Q&A (risposta ad Alessio) |
+| Oggetto attivo | Distanza mesh–mesh mano–oggetto ≤ 5 mm | PDF + Q&A (2–5 mm) |
+| Frame scartati | `joint_3d == -1`; nessun giunto 2D dentro 640×480 | Q&A (risposta a Michele) |
+| Crop | Centrati sulla mano, ricavati dalla ground truth. Niente detector | Presentazione della TA: "Use the GT to generate the data that you need […] (e.g. the crops, key points, etc)" |
+| Augmentation (solo train) | ColorJitter e GaussianBlur, più RandomGrayscale, RandomErasing e piccolo jitter del crop | PDF + Q&A + Lab 1 |
+| Niente flip o rotazioni casuali | Cambierebbero le etichette 3D e il lato della mano | – |
+| Modello HOI | Encoder ViT di HaMeR congelato → average pooling → proiezione condivisa → 3 teste MLP | PDF, testo della Parte 3 |
+| Loss | MSE multi-task | PDF |
+| Struttura repo, W&B, Colab | Struttura di `lab-project-skeleton`, in una repo privata (un fork sarebbe pubblico) | Lab 3 + Q&A |
 
-Proposed val/test pairs: master_chef_can–tomato_soup_can, cracker_box–sugar_box, mustard_bottle–bleach_cleanser, tuna_fish_can–potted_meat_can, pudding_box–gelatin_box, bowl–mug, wood_block–foam_brick, banana–large_marker, scissors–extra_large_clamp, pitcher_base–power_drill.
+Coppie proposte per val/test: master_chef_can–tomato_soup_can, cracker_box–sugar_box, mustard_bottle–bleach_cleanser, tuna_fish_can–potted_meat_can, pudding_box–gelatin_box, bowl–mug, wood_block–foam_brick, banana–large_marker, scissors–extra_large_clamp, pitcher_base–power_drill.
 
-### Waiting for the TA: we start with these defaults
+### In attesa della TA: partiamo comunque con questi default
 
-| Open question | Default |
+| Domanda aperta | Default |
 |---|---|
-| Frames without contact | Excluded from all splits, so that Tables 1 and 2 use the same frames |
-| "Training HaMeR": fine-tuning or from scratch? | Fine-tuning from the pretrained checkpoint |
-| PD: maximum or mean? | Maximum depth per frame, averaged over the frames |
-| RRV: which root? | Wrist (joint 0), as for RRJ |
-| Joints in Table 2: joint head or MANO mesh? | Joint head + predicted translation |
-| Can the model receive the crop position and scale? | Yes |
+| Frame senza contatto | Esclusi da tutti gli split, così le Tabelle 1 e 2 usano gli stessi frame |
+| "Training HaMeR": fine-tuning o da zero? | Fine-tuning dal checkpoint pre-addestrato |
+| PD: massimo o media? | Profondità massima per frame, mediata sui frame |
+| RRV: quale radice? | Polso (giunto 0), come per RRJ |
+| Giunti in Tabella 2: testa giunti o mesh MANO? | Testa giunti + traslazione predetta |
+| Dare al modello posizione e scala del crop? | Sì |
 
-### Metrics
+### Le metriche
 
-Errors in mm. As in the official DexYCB evaluation, the root is the wrist and Procrustes includes the scale.
+Errori in mm. Nella valutazione ufficiale DexYCB, root = polso e Procrustes include la scala.
 
-| Metric | Definition |
+| Metrica | Definizione |
 |---|---|
-| MPJPE / MPVPE | Mean error in the camera frame, no alignment (21 joints / 778 vertices) |
-| RRJ / RRV | Same, after subtracting the wrist |
-| PAJ / PAV | Same, after Procrustes alignment |
-| AUCJ / AUCV | Area under the PCK curve, 0–50 mm, on the **absolute** errors |
-| ADD | Mean distance between the object vertices in the predicted and in the true pose |
-| PD | How deep the hand vertices go into the object |
+| MPJPE / MPVPE | Errore medio nel sistema camera, senza allineamento (21 giunti / 778 vertici) |
+| RRJ / RRV | Come sopra, dopo aver sottratto il polso |
+| PAJ / PAV | Come sopra, dopo allineamento Procrustes |
+| AUCJ / AUCV | Area sotto la curva PCK 0–50 mm, sugli errori **assoluti** |
+| ADD | Distanza media tra i vertici dell'oggetto in posa predetta e in posa vera |
+| PD | Quanto i vertici della mano entrano nell'oggetto |
 
-Two facts we can derive from the Baseline numbers:
+Due cose ricavate dai numeri della Baseline:
 
-- **The AUCs use the absolute errors.** The AUC is at least 1 − mean error / 50. With RRJ = 21.20 it would be at least 0.58, and with PAJ = 11.02 at least 0.78, but the table says 0.11. We no longer need to ask the TA about this.
-- **The joints and vertices of the Baseline seem to come from two different heads.** RRJ = 21.20 and RRV = 64.51 can hardly come from the same mesh. This is a hypothesis: the TA must confirm it.
+- **Le AUC sono sugli errori assoluti.** L'AUC vale almeno 1 − errore medio / 50. Con RRJ = 21,20 sarebbe almeno 0,58 e con PAJ = 11,02 almeno 0,78, mentre la tabella dà 0,11. La domanda alla TA su questo punto si può togliere.
+- **Giunti e vertici della Baseline sembrano venire da due teste diverse.** RRJ = 21,20 e RRV = 64,51 difficilmente escono dalla stessa mesh. È un'ipotesi: va confermata dalla TA.
 
-For PAV the PDF reports both 8.80 (Tables 2 and 4) and 9.93 (page 6). We aim for **8.80**, the stricter one.
+Per PAV il PDF riporta sia 8,80 (Tabelle 2 e 4) sia 9,93 (pagina 6). Puntiamo a **8,80**, il più severo.
 
-## 3. Repository structure
+## 3. Struttura del repository
 
-| File | Content | Owner |
+| File | Contenuto | Proprietario |
 |---|---|---|
-| `data/contract.py` | Data format, `fake_batch()`, `check_batch()` | Shared (ready) |
-| `utils/constants.py`, `utils/calibration.py` | Paths, objects, joints, camera intrinsics | Shared (ready) |
-| `utils/download.py`, `utils/prepare_mano.py`, `utils/check_setup.py` | Setup scripts | Shared (ready) |
-| `notebooks/00_setup.ipynb` | Start of every Colab session | Shared (ready) |
-| `data/prepare.py` | CSV index, filters, split, crops saved to disk | Alessio |
-| `data/dexycb.py` | `Dataset` class, augmentation | Alessio |
-| `models/contactnet.py` | Contact head | Alessio |
-| `utils/mano.py` | Ground-truth meshes and joints | Riccardo |
-| `utils/geometry.py` | Distances, mirroring, ADD, PD | Riccardo |
-| `utils/viz.py` | Projections and rendering | Riccardo |
-| `models/hamer_wrapper.py` | HaMeR loading, camera, features | Nello |
-| `train_hamer.py` | HaMeR fine-tuning | Nello |
-| `utils/metrics.py` | The 8 hand metrics | Francesco |
-| `models/hoi_model.py`, `utils/losses.py` | HOI model and loss | Francesco |
-| `train.py`, `eval.py` | `--model hoi` or `--model contact` | Francesco (Alessio adds contact) |
-| `notebooks/01…04` | Inspection, HaMeR, HOI, contact | Riccardo, Nello, Francesco, Alessio |
+| `data/contract.py` | Formato dei dati, `fake_batch()`, `check_batch()` | Comune (pronto) |
+| `utils/constants.py`, `utils/calibration.py` | Percorsi, oggetti, giunti, intrinseche delle camere | Comune (pronto) |
+| `utils/download.py`, `utils/prepare_mano.py`, `utils/check_setup.py` | Script di setup | Comune (pronto) |
+| `notebooks/00_setup.ipynb` | Inizio di ogni sessione Colab | Comune (pronto) |
+| `data/prepare.py` | Indice CSV, filtri, split, crop salvati su disco | Alessio |
+| `data/dexycb.py` | Classe `Dataset`, augmentation | Alessio |
+| `models/contactnet.py` | Testa di contatto | Alessio |
+| `utils/mano.py` | Mesh e giunti di ground truth | Riccardo |
+| `utils/geometry.py` | Distanze, specchiatura, ADD, PD | Riccardo |
+| `utils/viz.py` | Proiezioni e rendering | Riccardo |
+| `models/hamer_wrapper.py` | Caricamento HaMeR, camera, feature | Nello |
+| `train_hamer.py` | Fine-tuning HaMeR | Nello |
+| `utils/metrics.py` | 8 metriche della mano | Francesco |
+| `models/hoi_model.py`, `utils/losses.py` | Modello HOI e loss | Francesco |
+| `train.py`, `eval.py` | `--model hoi` o `--model contact` | Francesco (Alessio aggiunge contact) |
+| `notebooks/01…04` | Ispezione, HaMeR, HOI, contatto | Riccardo, Nello, Francesco, Alessio |
 
-Shared files change only after agreeing with the group. `dataset/` and `checkpoints/` stay out of Git (Lab 3: never push datasets to GitHub).
+I file comuni si cambiano solo d'accordo con il gruppo. `dataset/` e `checkpoints/` restano fuori da Git (Lab 3: mai caricare dataset su GitHub). Codice, commenti, commit e gli altri file sono in inglese; solo questo piano è in italiano.
 
-## 4. Shared conventions
+## 4. Convenzioni comuni
 
-Everything is in **meters**, in the **camera frame**, always in **canonical right-hand space**. The metrics convert to mm. The reference is `data/contract.py`.
+Tutto in **metri**, nel **sistema della camera**, sempre in **mano destra canonica**. Le metriche convertono in mm. Il riferimento è `data/contract.py`.
 
-Each element of the `Dataset` is a dictionary:
+Ogni elemento del `Dataset` è un dizionario:
 
-| Key | Shape | Meaning |
+| Chiave | Forma | Significato |
 |---|---|---|
-| `image` | 3×256×256 | ImageNet-normalized crop |
-| `K` | 3×3 | Intrinsics of the original image |
-| `bbox_info` | 3 | `(cx−ppx)/fx, (cy−ppy)/fy, side/fx` |
-| `is_right` | – | False if the crop was mirrored |
-| `obj_id` | – | Index of the active object, 0–19 |
-| `hand_rot` | 16×3×3 | MANO rotations |
-| `hand_trans` | 3 | Wrist position |
-| `verts`, `joints` | 778×3, 21×3 | Ground truth, DexYCB joint order |
-| `obj_rot`, `obj_trans` | 4, 3 | Quaternion `(w,x,y,z)` and translation |
-| `contact` | 778 | 1 if the vertex is within 5 mm |
-| `frame_id` | text | `scene/serial/frame` |
+| `image` | 3×256×256 | Crop normalizzato ImageNet |
+| `K` | 3×3 | Intrinseche dell'immagine originale |
+| `bbox_info` | 3 | `(cx−ppx)/fx, (cy−ppy)/fy, lato/fx` |
+| `is_right` | – | Falso se il crop è stato specchiato |
+| `obj_id` | – | Indice dell'oggetto attivo, 0–19 |
+| `hand_rot` | 16×3×3 | Rotazioni MANO |
+| `hand_trans` | 3 | Posizione del polso |
+| `verts`, `joints` | 778×3, 21×3 | Ground truth, ordine giunti DexYCB |
+| `obj_rot`, `obj_trans` | 4, 3 | Quaternione `(w,x,y,z)` e traslazione |
+| `contact` | 778 | 1 se il vertice è entro 5 mm |
+| `frame_id` | testo | `scena/camera/frame` |
 
-Predictions use the same names: `verts`, `joints`, `hand_rot`, `hand_trans`, `obj_rot`, `obj_trans`, `contact_logits`. `fake_batch()` returns random data in this format; `check_batch()` finds wrong units, wrong mirroring and frames to discard.
+Le predizioni usano gli stessi nomi: `verts`, `joints`, `hand_rot`, `hand_trans`, `obj_rot`, `obj_trans`, `contact_logits`. `fake_batch()` restituisce dati casuali in questo formato; `check_batch()` trova unità sbagliate, specchiature sbagliate e frame da scartare.
 
-### Pitfalls
+### Trappole da evitare
 
-| Pitfall | What to do | Who |
+| Trappola | Cosa fare | Chi |
 |---|---|---|
-| **Left hands.** Trials 3–4 use the left hand, but HaMeR only handles the right one | Mirror the image, the hand **and the object**: with `S = diag(−1,1,1)`, `t' = S·t` and `R' = S·R·S`. Mirror back before the metrics. Test: a round trip must give zero error | Riccardo |
-| **MANO format.** DexYCB stores the pose as PCA with a mean pose; HaMeR uses absolute rotations | Convert, and check that the resulting joints match `joint_3d` (< 1 mm) | Riccardo |
-| **Shape β.** Subject 01 has a single calibration (right hand), used by DexYCB for both hands | Compute the true mesh with the MANO model of the correct side, then mirror it. Supervise the vertices, not β. Check that the vertices of the two models correspond | Riccardo |
-| **Poses in `pose.npz`.** Quaternions are `(x,y,z,w)`, in the frame of the master camera. The `labels_*.npz` files use matrices, in the frame of their own camera | Use `labels_*.npz` for the samples and `pose.npz` for the contacts | Riccardo, Alessio |
-| **Object meshes.** They look open because of duplicated vertices | Call `merge_vertices(merge_tex=True, merge_norm=True)`: 19 out of 20 become watertight | Riccardo |
-| **Fingertips.** DexYCB uses vertices 745, 317, 444, 556, 673; HaMeR uses 744, 320, 443, 554, 671 | Recompute the HaMeR fingertips with `TIP_VERTICES`, otherwise we measure an error that does not exist | Nello |
-| **HaMeR camera.** It assumes a fake focal length and the image center | Convert to the real camera with `K`: `tz = 2·f / (side·s)` | Nello |
-| **Quaternions.** `q` and `−q` are the same rotation | Align the sign before the MSE | Francesco |
-| **Depth from a crop.** The crop alone does not tell where the hand is in the image | Concatenate `bbox_info` to the features | Francesco |
+| **Mani sinistre.** Le prove 3–4 sono con la sinistra, ma HaMeR gestisce solo la destra | Specchiare immagine, mano **e oggetto**: con `S = diag(−1,1,1)`, `t' = S·t` e `R' = S·R·S`. Tornare indietro prima delle metriche. Test: andata e ritorno deve dare errore zero | Riccardo |
+| **Formato MANO.** DexYCB salva la posa in PCA con posa media; HaMeR usa rotazioni assolute | Convertire e verificare che i giunti ottenuti coincidano con `joint_3d` (< 1 mm) | Riccardo |
+| **Shape β.** Il soggetto 01 ha una sola calibrazione (mano destra), che DexYCB usa per entrambe le mani | Calcolare la mesh vera con il modello MANO del lato giusto, poi specchiarla. Supervisionare i vertici, non β. Verificare che i vertici dei due modelli si corrispondano | Riccardo |
+| **Pose in `pose.npz`.** I quaternioni sono `(x,y,z,w)`, nel sistema della camera master. I file `labels_*.npz` usano matrici, nel sistema della propria camera | Usare `labels_*.npz` per i campioni e `pose.npz` per i contatti | Riccardo, Alessio |
+| **Mesh degli oggetti.** Sembrano aperte per via dei vertici duplicati | Chiamare `merge_vertices(merge_tex=True, merge_norm=True)`: 19 su 20 diventano chiuse | Riccardo |
+| **Punte delle dita.** DexYCB usa i vertici 745, 317, 444, 556, 673; HaMeR usa 744, 320, 443, 554, 671 | Ricalcolare le punte di HaMeR con `TIP_VERTICES`, altrimenti si misura un errore inesistente | Nello |
+| **Camera di HaMeR.** Assume focale fittizia e centro immagine | Convertire nella camera reale con `K`: `tz = 2·f / (lato·s)` | Nello |
+| **Quaternioni.** `q` e `−q` sono la stessa rotazione | Allineare il segno prima della MSE | Francesco |
+| **Profondità da un crop.** Dal solo ritaglio non si capisce dove sia la mano nell'immagine | Concatenare `bbox_info` alle feature | Francesco |
 
-### Saving compute
+### Come risparmiare tempo di calcolo
 
-- **Contacts once per time step, not per image.** The hand-object geometry is the same in the 8 cameras (checked on one scene: differences below 0.003 mm) and `pose.npz` already has the poses of the whole scene. This takes about 7,300 computations instead of 58,000. Save the distances, not only 0/1, so that the threshold can change for free.
-- **Precomputed features.** The encoder is frozen, so Nello extracts the 1280-value vector of each image once (4 augmented versions for train, 1 for val and test). Francesco and Alessio then train the heads in minutes, without using the GPU quota.
-- **Free Google Drive has 15 GB.** Dataset (12), HaMeR (6) and YCB models (1.4) do not fit. Download them on Colab every time, and save only crops, labels, features and trained weights to Drive.
+- **Contatti una volta per istante, non per immagine.** La geometria mano–oggetto è la stessa nelle 8 camere (verificato su una scena: differenze sotto 0,003 mm) e `pose.npz` ha già le pose di tutta la scena. Si passa da circa 58.000 a circa 7.300 calcoli. Salvare le distanze, non solo 0/1, così la soglia si può cambiare gratis.
+- **Feature precalcolate.** L'encoder è congelato, quindi Nello estrae una volta il vettore da 1280 valori per ogni immagine (4 versioni augmentate per il train, 1 per val e test). Francesco e Alessio allenano le teste in pochi minuti senza occupare GPU.
+- **Drive gratuito ha 15 GB.** Dataset (12), HaMeR (6) e modelli YCB (1,4) non ci stanno. Scaricarli in Colab ogni volta e salvare su Drive solo crop, etichette, feature e pesi allenati.
 
-## 5. Tasks
+## 5. Task
 
-"pd" = person-days. The dependencies are what is needed to **finish** a task: it can start earlier, with fake data or a few scenes.
+"gp" = giornate-persona. Le dipendenze indicano cosa serve per **finire**: si può iniziare prima con dati finti o poche scene.
 
-### Everyone
+### Tutti
 
-| ID | Task | pd | When |
+| ID | Task | gp | Quando |
 |---|---|---|---|
-| S0 | Common setup. **Code: done on 30 Dec.** Personal steps in the README: MANO registration, GitHub token, W&B account, run `00_setup.ipynb` | 0.5 | 30–31 Dec |
-| L | One literature topic each: Alessio *HOI tasks*, Riccardo *representations*, Francesco *metrics*, Nello *losses* | 1 | by 13 Jan |
-| W | Writing one's own part of the report | 1.5 | 21–25 Jan |
-| Z | Cross-review and reproducibility test | 0.5 | 26–27 Jan |
+| S0 | Setup comune. **Codice: fatto il 30 dic.** Passaggi personali nel README: registrazione MANO, token GitHub, account W&B, esecuzione di `00_setup.ipynb` | 0,5 | 30–31 dic |
+| L | Un punto di letteratura a testa: Alessio *task HOI*, Riccardo *rappresentazioni*, Francesco *metriche*, Nello *loss* | 1 | entro 13 gen |
+| W | Scrittura della propria parte di report | 1,5 | 21–25 gen |
+| Z | Revisione incrociata e prova di riproducibilità | 0,5 | 26–27 gen |
 
-### Alessio: data and ContactNet
+### Alessio: dati e ContactNet
 
-| ID | Task | pd | When | Depends on |
+| ID | Task | gp | Quando | Dipende da |
 |---|---|---|---|---|
-| A1 | CSV index of all frames (scene, camera, hand side, object) and validity filters | 2 | 2–4 Jan | S0 |
-| A2 | Balanced split by scene; list saved in the repo | 0.5 | 4 Jan | A1 |
-| A3 | Crops saved to disk, mirroring, `bbox_info` | 2 | 4–6 Jan | A1, R1 |
-| A4 | `Dataset`, `DataLoader`, augmentation | 1 | 7 Jan | A3, R2 |
-| A5 | ContactNet: MLP → 778 logits, `BCEWithLogitsLoss`, frozen backbone and pose heads | 2.5 | 9–17 Jan | N6, R2, F4 (v1) |
-| A6 | Table 3 (Precision, Recall, F1, IoU), contact figure, architecture diagram | 1.5 | 18–20 Jan | A5 |
+| A1 | Indice CSV di tutti i frame (scena, camera, lato mano, oggetto) e filtri di validità | 2 | 2–4 gen | S0 |
+| A2 | Split per scena con bilanciamento; lista salvata nel repo | 0,5 | 4 gen | A1 |
+| A3 | Crop salvati su disco, specchiatura, `bbox_info` | 2 | 4–6 gen | A1, R1 |
+| A4 | `Dataset`, `DataLoader`, augmentation | 1 | 7 gen | A3, R2 |
+| A5 | ContactNet: MLP → 778 logit, `BCEWithLogitsLoss`, backbone e teste di posa congelati | 2,5 | 9–17 gen | N6, R2, F4 (v1) |
+| A6 | Tabella 3 (Precision, Recall, F1, IoU), figura dei contatti, schema dell'architettura | 1,5 | 18–20 gen | A5 |
 
-### Riccardo: geometry and visualization
+### Riccardo: geometria e visualizzazione
 
-| ID | Task | pd | When | Depends on |
+| ID | Task | gp | Quando | Dipende da |
 |---|---|---|---|---|
-| R1 | Ground-truth meshes and joints from `pose_m`; check against `joint_3d`; mirroring | 1.5 | 2–3 Jan | S0 |
-| R2 | Point-to-surface distance, active object, contact labels | 2 | 4–6 Jan | R1 |
-| R3 | Inspection notebook: RGB, depth, joints, object axes (Figure 2), filter statistics | 1.5 | 7–8 Jan | A1, R2 |
-| R4 | ADD and PD | 1 | 9 Jan | R1 |
-| R5 | Rendering of hand and object meshes with α = 0.65, ground truth next to the prediction (Figure 4) | 2 | 10–13 Jan | R1 |
-| R6 | Qualitative gallery with diagnosis: misalignment, occlusions, depth, interpenetration | 1.5 | 18–20 Jan | R5, F4 |
+| R1 | Mesh e giunti di ground truth da `pose_m`; verifica con `joint_3d`; specchiatura | 1,5 | 2–3 gen | S0 |
+| R2 | Distanza punto–superficie, oggetto attivo, etichette di contatto | 2 | 4–6 gen | R1 |
+| R3 | Notebook di ispezione: RGB, depth, giunti, assi degli oggetti (Figura 2), statistiche dei filtri | 1,5 | 7–8 gen | A1, R2 |
+| R4 | ADD e PD | 1 | 9 gen | R1 |
+| R5 | Rendering di mesh mano e oggetto con α = 0,65, ground truth accanto alla predizione (Figura 4) | 2 | 10–13 gen | R1 |
+| R6 | Galleria qualitativa con diagnosi: disallineamento, occlusioni, profondità, compenetrazione | 1,5 | 18–20 gen | R5, F4 |
 
 ### Nello: HaMeR
 
-| ID | Task | pd | When | Depends on |
+| ID | Task | gp | Quando | Dipende da |
 |---|---|---|---|---|
-| N1 | HaMeR on Colab without the detector (only the demo needs ViTPose and detectron2); speed and memory on a T4 | 2 | 2–4 Jan | S0 |
-| N2 | Pretrained inference, real camera, fingertips | 1.5 | 4–6 Jan | N1 |
-| N3 | HaMeR training on DexYCB: 3D and 2D losses of the paper, without the adversarial one (it is meant for images with 2D keypoints only) | 2 | 7–9 Jan | A4 |
-| N6 | Feature extraction with the frozen encoder for all splits | 1 | 8 Jan | A4, N1 |
-| N4 | Training runs, model selection on validation | 1.5 | 10–13 Jan | N3 |
-| N5 | Table 1 and discussion of pretrained vs trained | 0.5 | 14–15 Jan | N4, F1 |
-| N7 | One notebook that reproduces all the tables, final README and `requirements.txt` | 1 | 18–20 Jan | F5 |
+| N1 | HaMeR in Colab senza detector (ViTPose e detectron2 servono solo alla demo); velocità e memoria su T4 | 2 | 2–4 gen | S0 |
+| N2 | Inferenza pre-addestrata, camera reale, punte delle dita | 1,5 | 4–6 gen | N1 |
+| N3 | Training di HaMeR su DexYCB: loss 3D e 2D del paper, senza quella avversaria (serve per immagini con soli keypoint 2D) | 2 | 7–9 gen | A4 |
+| N6 | Estrazione feature dell'encoder congelato per tutti gli split | 1 | 8 gen | A4, N1 |
+| N4 | Run di training, scelta del modello su validation | 1,5 | 10–13 gen | N3 |
+| N5 | Tabella 1 e discussione pre-addestrato vs allenato | 0,5 | 14–15 gen | N4, F1 |
+| N7 | Notebook unico che riproduce tutte le tabelle, README e `requirements.txt` finali | 1 | 18–20 gen | F5 |
 
-### Francesco: HOI model and evaluation
+### Francesco: modello HOI e valutazione
 
-| ID | Task | pd | When | Depends on |
+| ID | Task | gp | Quando | Dipende da |
 |---|---|---|---|---|
-| F1 | The 8 hand metrics, tested on known cases | 1.5 | 2–3 Jan | S0 |
-| F2 | `HOIModel`, tried on `fake_batch()` | 1.5 | 4–5 Jan | S0 |
-| F3 | Loss, `train.py`, W&B logging; overfitting test on a single batch | 1.5 | 5–7 Jan | F2 |
-| F4 | Training v1 (by 13 Jan), then search of learning rate, batch size and loss weights on validation | 2.5 | 9–17 Jan | N6, F3 |
-| F5 | `eval.py` and Table 2 | 1 | 18 Jan | F4, R4, N2 |
-| F6 | Error analysis: hand or object, translation or rotation, per object | 1 | 19–20 Jan | F5 |
-| F7 | HOI architecture diagram | 0.5 | 20 Jan | F4 |
+| F1 | 8 metriche della mano, con test su casi noti | 1,5 | 2–3 gen | S0 |
+| F2 | `HOIModel`, provato su `fake_batch()` | 1,5 | 4–5 gen | S0 |
+| F3 | Loss, `train.py`, log W&B; prova di overfitting su un solo batch | 1,5 | 5–7 gen | F2 |
+| F4 | Training v1 (entro 13 gen), poi ricerca di learning rate, batch size e pesi della loss su validation | 2,5 | 9–17 gen | N6, F3 |
+| F5 | `eval.py` e Tabella 2 | 1 | 18 gen | F4, R4, N2 |
+| F6 | Analisi errori: mano o oggetto, traslazione o rotazione, per oggetto | 1 | 19–20 gen | F5 |
+| F7 | Schema dell'architettura HOI | 0,5 | 20 gen | F4 |
 
-### Workload
+### Carico
 
-| | Own tasks | Common | Total |
+| | Task propri | Comuni | Totale |
 |---|---|---|---|
-| Alessio | 9.5 | 3.5 | **13** |
-| Riccardo | 9.5 | 3.5 | **13** |
-| Nello | 9.5 | 3.5 | **13** |
-| Francesco | 9.5 | 3.5 | **13** |
+| Alessio | 9,5 | 3,5 | **13** |
+| Riccardo | 9,5 | 3,5 | **13** |
+| Nello | 9,5 | 3,5 | **13** |
+| Francesco | 9,5 | 3,5 | **13** |
 
-## 6. The models in detail
+## 6. Il modello, in concreto
 
-**HOI (Part 3)**
-
-```
-crop 256×256 → HaMeR ViT-H (frozen) → average pooling → 1280
-[1280 + bbox_info] → shared projection → z (512)
-
-head 1 (MLP)  z                    → MANO rotations (16×6), β (10), hand translation (3)
-head 2 (MLP)  z                    → 21 joints relative to the wrist (21×3)
-head 3 (MLP)  z + object embedding → object translation (3), normalized quaternion (4)
-```
+**HOI (Parte 3)**
 
 ```
-L = λ1·L_mesh + λ2·L_joints + λ3·L_hand_trans + λ4·L_obj_trans + λ5·L_obj_rot + λ6·L_relative
+crop 256×256 → ViT-H di HaMeR (congelato) → average pooling → 1280
+[1280 + bbox_info] → proiezione condivisa → z (512)
 
-L_mesh     = MSE on the MANO rotations + MSE on the vertices relative to the wrist
-L_relative = MSE on (object translation − hand translation)
+testa 1 (MLP)  z                    → rotazioni MANO (16×6), β (10), traslazione mano (3)
+testa 2 (MLP)  z                    → 21 giunti relativi al polso (21×3)
+testa 3 (MLP)  z + embedding oggetto → traslazione oggetto (3), quaternione normalizzato (4)
 ```
 
-**ContactNet (extension)**: `frozen z → MLP → 778 logits`. Parameters to describe in the report: 5 mm threshold, type of distance, MLP size, probability threshold chosen on validation. We start with plain BCE; if the recall is close to zero we add `pos_weight` (class imbalance is the topic of paper [8]).
+```
+L = λ1·L_mesh + λ2·L_giunti + λ3·L_trasl_mano + λ4·L_trasl_ogg + λ5·L_rot_ogg + λ6·L_relativa
 
-**HaMeR (Part 2)**: the whole model has 671 million parameters. Weights, gradients and AdamW states take about 10.7 GB of the roughly 15 available on a T4. Nello first tries full training with mixed precision, gradient checkpointing and a small batch; **if it does not fit or is too slow, we freeze the backbone and train only the decoder** (transfer learning, Lab 5), and we state it in the report.
+L_mesh     = MSE sulle rotazioni MANO + MSE sui vertici relativi al polso
+L_relativa = MSE su (traslazione oggetto − traslazione mano)
+```
 
-## 7. Sync points
+**ContactNet (estensione)**: `z congelato → MLP → 778 logit`. Parametri da descrivere nel report: soglia 5 mm, tipo di distanza, dimensioni dell'MLP, soglia di probabilità scelta su validation. Partiamo con BCE semplice; se il recall è vicino a zero, aggiungiamo `pos_weight` (lo sbilanciamento è il tema del paper [8]).
 
-Every Wednesday, after the meeting with the TA (17:00–18:00).
+**HaMeR (Parte 2)**: l'intero modello ha 671 milioni di parametri. Pesi, gradienti e stati di AdamW occupano circa 10,7 GB sui circa 15 disponibili su T4. Nello prova quindi il training completo con mixed precision, gradient checkpointing e batch piccolo; **se non ci sta o è troppo lento, congela il backbone e allena solo il decoder** (transfer learning, Lab 5), dichiarandolo nel report.
 
-| Date | What must be ready | Decision to make |
+## 7. Punti di sincronizzazione
+
+Ogni mercoledì, dopo l'incontro con la TA (17:00–18:00).
+
+| Data | Deve essere pronto | Decisione da prendere |
 |---|---|---|
-| **Wed 6 Jan** | Index and split; verified true meshes; contacts; HaMeR runs; metrics and model work on fake data | Full HaMeR training or decoder only |
-| **Wed 13 Jan** | HOI v1 trained; HaMeR trained; rendering ready; literature | Do we need plan B for the HOI model? |
-| **Wed 20 Jan** | Final Tables 1, 2 and 3 and figures. **Models frozen: no new experiments** | – |
-| **Wed 27 Jan** | Complete report; repo re-run from scratch by someone who did not write it | Submission |
+| **Mer 6 gen** | Indice e split; mesh vere verificate; contatti; HaMeR gira; metriche e modello funzionano su dati finti | Training completo di HaMeR o solo decoder |
+| **Mer 13 gen** | HOI v1 allenato; HaMeR allenato; rendering pronto; letteratura | Attivare il piano B del modello HOI? |
+| **Mer 20 gen** | Tabelle 1, 2 e 3 e figure definitive. **Modelli congelati: niente nuovi esperimenti** | – |
+| **Mer 27 gen** | Report completo; repo rieseguito da zero da chi non l'ha scritto | Consegna |
 
-**Critical path:** A1 → A3 → A4 → N6 → F4 → F5. A delay here delays everyone. If the crops are not ready on 6 January, Riccardo helps Alessio and postpones R3.
+**Percorso critico:** A1 → A3 → A4 → N6 → F4 → F5. Un ritardo qui ritarda tutti. Se il 6 gennaio i crop non sono pronti, Riccardo aiuta Alessio e rimanda R3.
 
-## 8. Risks and plan B
+## 8. Rischi e piano B
 
-| Risk | Signal | What we do |
+| Rischio | Segnale | Cosa facciamo |
 |---|---|---|
-| HOI does not beat the Baseline | v1 on 13 January | 1) Tune the λ weights. 2) Replace average pooling with the pretrained HaMeR decoder, i.e. the "Transformer Head" of Figure 3. Francesco and Nello, by 17 January |
-| Colab GPU quota | Interrupted sessions | Checkpoint to Drive at every epoch. Only Nello has a heavy training: the others train on precomputed features, and can take over some of the HaMeR runs |
-| The TA does not answer during the holidays | No answer by 6 January | We go on with the defaults of section 2, stated in the report |
-| Unreliable PD on `large_marker`, the only mesh that stays open | PD of the ground truth not close to zero | Use the sign of the normals for that object |
-| HaMeR epochs take too long | Measurement in N1 | Use one frame out of two, in train only |
+| HOI non batte la Baseline | v1 del 13 gennaio | 1) Ritoccare i pesi λ. 2) Sostituire l'average pooling con il decoder pre-addestrato di HaMeR, cioè il "Transformer Head" della Figura 3. Francesco e Nello, entro il 17 gennaio |
+| Quote GPU di Colab | Sessioni interrotte | Checkpoint su Drive a ogni epoca. Solo Nello ha un training pesante: gli altri allenano su feature precalcolate e possono farsi carico di una parte dei run di HaMeR |
+| La TA non risponde durante le feste | Nessuna risposta entro il 6 gennaio | Si va avanti con i default della sezione 2, dichiarati nel report |
+| PD inaffidabile su `large_marker`, l'unica mesh che resta aperta | PD della ground truth non vicina a zero | Usare il segno delle normali per quell'oggetto |
+| Troppo tempo per epoca su HaMeR | Misura di N1 | Usare un frame ogni due, solo nel train |
 
-## 9. Questions for the TA
+## 9. Domande per la TA
 
-6 of our 11 original questions are still open (message ready to paste). The PDF, the Q&A, the presentation or the DexYCB and HaMeR code already answer the others.
+Delle nostre 11 domande iniziali ne restano 6 (messaggio pronto da incollare). Alle altre rispondono già PDF, Q&A, presentazione o codice di DexYCB e HaMeR.
 
 > Hi Stephany, a few quick questions about the HOI project:
 >
@@ -267,35 +267,35 @@ Every Wednesday, after the meeting with the TA (17:00–18:00).
 
 ## 10. Report
 
-| Section | Author |
+| Sezione | Autore |
 |---|---|
-| Literature (4 topics of the PDF) | One each |
+| Letteratura (4 punti del PDF) | Uno a testa |
 | Dataset, split, augmentation | Alessio |
-| Inspection, active object, qualitative results | Riccardo |
-| HaMeR, Table 1 and discussion | Nello |
-| HOI model, Table 2, error analysis | Francesco |
-| ContactNet, Table 3, diagram | Alessio |
-| Introduction and conclusions | Nello and Riccardo |
+| Ispezione, oggetto attivo, risultati qualitativi | Riccardo |
+| HaMeR, Tabella 1 e discussione | Nello |
+| Modello HOI, Tabella 2, analisi errori | Francesco |
+| ContactNet, Tabella 3, schema | Alessio |
+| Introduzione e conclusioni | Nello e Riccardo |
 
-Limitation to state: we use a single subject and 8 fixed cameras, so the results say nothing about new people or environments. The pretrained HaMeR has already seen our training scenes, but not the test ones.
+Limite da dichiarare: usiamo un solo soggetto e 8 camere fisse, quindi i risultati non dicono nulla su persone o ambienti nuovi. HaMeR pre-addestrato ha già visto le nostre scene di train, ma non quelle di test.
 
-## 11. Final check: requirements of the PDF
+## 11. Controllo finale: richieste del PDF
 
-| Requirement | Task |
+| Richiesta | Task |
 |---|---|
-| Literature: taxonomy, representations, metrics, losses | L |
-| 80/10/10 split | A2 |
-| Dataset class and efficient loading | A3, A4 |
-| Inspection of the batches (Figure 2) | R3 |
-| Active object and frames without contact | R2 |
+| Letteratura: tassonomia, rappresentazioni, metriche, loss | L |
+| Split 80/10/10 | A2 |
+| Classe dataset e caricamento efficiente | A3, A4 |
+| Ispezione dei batch (Figura 2) | R3 |
+| Oggetto attivo e frame senza contatto | R2 |
 | Data augmentation | A4 |
-| Pretrained and trained HaMeR, Table 1, discussion | N2–N5 |
-| HOI model: frozen encoder, pooling, 3 heads | F2 |
-| Multi-task loss | F3 |
-| 10 metrics, Table 2 | F1, R4, F5 |
-| Analysis of the error sources | F6 |
-| Qualitative results (Figure 4) | R5, R6 |
-| One extension: contact maps, Table 3, diagram, parameters | R2, A5, A6 |
-| Reproducible code and report | N7, W, Z |
+| HaMeR pre-addestrato e allenato, Tabella 1, discussione | N2–N5 |
+| Modello HOI: encoder congelato, pooling, 3 teste | F2 |
+| Loss multi-task | F3 |
+| 10 metriche, Tabella 2 | F1, R4, F5 |
+| Analisi delle fonti di errore | F6 |
+| Risultati qualitativi (Figura 4) | R5, R6 |
+| Una estensione: contact map, Tabella 3, schema, parametri | R2, A5, A6 |
+| Codice riproducibile e report | N7, W, Z |
 
-**Left out on purpose:** other extensions, hand detectors, depth as input, temporal models, interfaces or demos.
+**Fuori dal piano, di proposito:** altre estensioni, detector di mani, uso della depth come input, modelli temporali, interfacce o demo.

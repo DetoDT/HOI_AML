@@ -2,7 +2,7 @@
 
 Advanced Machine Learning project (AY 2026-27): estimating the pose of a hand and the object it holds from RGB images, starting from [HaMeR](https://github.com/geopavlakos/hamer) and a subset of [DexYCB](https://dex-ycb.github.io/).
 
-Group: Nello, Alessio, Riccardo, Francesco. Tasks, deadlines and technical choices are in [ACTION_PLAN.md](ACTION_PLAN.md).
+Group: Nello, Alessio, Riccardo, Francesco. Tasks, deadlines and technical choices are in [ACTION_PLAN.md](ACTION_PLAN.md) (in Italian).
 
 ## First-time setup
 
@@ -29,7 +29,7 @@ Once for the whole group: create the Google Drive folder `HOI_AML`, share it, an
 
 ## Working rules
 
-- Files, commit messages and code comments are in English.
+- Files, commit messages and code comments are in English. The only exception is the action plan.
 - Run scripts from the root of the repository, as modules: `python -m utils.check_setup`.
 - Develop on `fake_batch()` until the real data is ready, and run `check_batch()` on real batches.
 - Each file has one owner (see the action plan). `data/contract.py` and `utils/constants.py` belong to everyone: change them only after agreeing with the group.
