@@ -1,27 +1,37 @@
 # HOI Pose Estimation
 
-Progetto di Advanced Machine Learning (AML 2026-27): stima della posa di mano e oggetto da immagini RGB, a partire da [HaMeR](https://github.com/geopavlakos/hamer) e da un sottoinsieme di [DexYCB](https://dex-ycb.github.io/).
+Advanced Machine Learning project (AY 2026-27): estimating the pose of a hand and the object it holds from RGB images, starting from [HaMeR](https://github.com/geopavlakos/hamer) and a subset of [DexYCB](https://dex-ycb.github.io/).
 
-Gruppo: Nello, Alessio, Riccardo, Francesco. Task, scadenze e convenzioni sono in [ACTION_PLAN.md](ACTION_PLAN.md).
+Group: Nello, Alessio, Riccardo, Francesco. Tasks, deadlines and technical choices are in [ACTION_PLAN.md](ACTION_PLAN.md).
 
-## Struttura
+## First-time setup
 
-| Percorso | Contenuto |
+Each of us does this once:
+
+1. **MANO.** Register at [mano.is.tue.mpg.de](https://mano.is.tue.mpg.de) and download "Models & Code" (`mano_v1_2.zip`). Put `MANO_RIGHT.pkl` and `MANO_LEFT.pkl` (from `mano_v1_2/models/`) in a folder named `mano` in your own Google Drive. The license is personal: do not share or commit these files.
+2. **GitHub token.** Create a [classic token](https://github.com/settings/tokens) with the `repo` scope and save it in the Colab secrets as `GITHUB_TOKEN`. Fine-grained tokens do not work for collaborators of a personal repository.
+3. **Weights & Biases.** Create an account at [wandb.ai](https://wandb.ai). All runs go to the project `hoi-aml`.
+4. **Colab.** Open `notebooks/00_setup.ipynb` from *File > Open notebook > GitHub* (tick "Include private repos"), select a T4 GPU and run all the cells. The check in step 5 must report `OK` for every line that is not optional.
+
+Once for the whole group: create the Google Drive folder `HOI_AML`, share it, and have everyone add a shortcut to it in "My Drive". It will hold crops, features and checkpoints.
+
+## Structure
+
+| Path | Content |
 |---|---|
-| `data/` | Classi `Dataset` e preparazione dei dati |
-| `dataset/` | Dati veri e propri (non su Git) |
-| `models/` | Architetture |
-| `utils/` | Geometria, metriche, loss, visualizzazione |
-| `checkpoints/` | Pesi salvati (non su Git) |
-| `notebooks/` | Notebook da eseguire su Colab |
-| `train.py`, `eval.py` | Training e valutazione |
+| `data/` | Data preparation and `Dataset` classes. `contract.py` defines the shared data format |
+| `dataset/` | The actual data (not in Git) |
+| `models/` | Architectures |
+| `utils/` | Constants, calibration, setup scripts, geometry, metrics, losses, visualization |
+| `checkpoints/` | Saved weights (not in Git) |
+| `notebooks/` | Colab notebooks. `00_setup.ipynb` starts every session |
+| `train.py`, `eval.py` | Training and evaluation |
 
-## Come lavorare
+## Working rules
 
-```bash
-git clone git@github.com:DetoDT/HOI_AML_v2.git
-cd HOI_AML_v2
-pip install -r requirements.txt
-```
-
-Commit piccoli e frequenti. Non caricare mai dataset, pesi o file MANO.
+- Files, commit messages and code comments are in English.
+- Run scripts from the root of the repository, as modules: `python -m utils.check_setup`.
+- Develop on `fake_batch()` until the real data is ready, and run `check_batch()` on real batches.
+- Each file has one owner (see the action plan). `data/contract.py` and `utils/constants.py` belong to everyone: change them only after agreeing with the group.
+- Make small commits, and run `git pull` before `git push`.
+- Never commit datasets, weights or MANO files. Clear the notebook outputs before committing if they are large.

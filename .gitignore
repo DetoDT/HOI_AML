@@ -172,14 +172,14 @@ cython_debug/
 
 # PyPI configuration file
 .pypirc
-# Progetto HOI
+# HOI project
 dataset/*
 !dataset/.gitkeep
 checkpoints/*
 !checkpoints/.gitkeep
 wandb/
-# Modelli MANO (licenza: non ridistribuibili)
+# MANO models (the license does not allow redistribution)
 MANO_*.pkl
 mano_v1_2*
-# Slide del corso e Q&A: solo in locale
+# Course slides and Q&A: local only
 Docs/

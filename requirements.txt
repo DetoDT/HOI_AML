@@ -1,0 +1,21 @@
+# Preinstalled on Colab (left unpinned so that pip keeps Colab's versions)
+torch
+torchvision
+numpy
+scipy
+pandas
+matplotlib
+opencv-python
+pyyaml
+tqdm
+gdown
+wandb
+
+# Not on Colab: pinned to the versions tested with Python 3.12 and numpy 2.0.2
+smplx==0.1.28
+trimesh==5.2.6
+rtree==1.4.1
+pyrender==0.1.45
+
+# chumpy is only needed by utils/prepare_mano.py and must be installed with:
+#   pip install --no-build-isolation chumpy
