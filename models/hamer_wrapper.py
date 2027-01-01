@@ -361,6 +361,46 @@ class HaMeRWrapper(nn.Module):
             wrapper.freeze_backbone()
         return wrapper
 
+    @classmethod
+    def load_finetuned(
+        cls,
+        finetune_ckpt: Path | str,
+        hamer_dir: Path | str = DEFAULT_HAMER_DIR,
+        mano_dir: Path | str = MANO_DIR,
+        device: torch.device | str | None = None,
+        download: bool = True,
+        hamer_repo_dir: Path | str | None = None,
+    ) -> "HaMeRWrapper":
+        """Load a checkpoint saved by `train_hamer.py` (works for both Plan A and Plan B).
+
+        For Plan B checkpoints (`freeze_backbone=True`), only the trainable `mano_head`
+        weights were saved to save Google Drive space, so the pretrained HaMeR backbone is
+        loaded first and then overlaid with the fine-tuned weights.
+        """
+        wrapper = cls.from_pretrained(
+            hamer_dir=hamer_dir,
+            mano_dir=mano_dir,
+            device=device,
+            download=download,
+            hamer_repo_dir=hamer_repo_dir,
+        )
+        wrapper.load_finetuned_weights(finetune_ckpt)
+        return wrapper
+
+    def load_finetuned_weights(self, finetune_ckpt: Path | str) -> dict[str, Any]:
+        """Overlay weights from a `train_hamer.py` checkpoint onto an existing wrapper."""
+        ckpt = torch.load(str(finetune_ckpt), map_location="cpu", weights_only=False)
+        state_dict = ckpt["model_state_dict"] if isinstance(ckpt, dict) and "model_state_dict" in ckpt else ckpt
+        is_partial = bool(ckpt.get("freeze_backbone", False)) if isinstance(ckpt, dict) else False
+        missing, unexpected = self.load_state_dict(state_dict, strict=not is_partial)
+        if unexpected:
+            raise RuntimeError(f"Unexpected keys in fine-tuned checkpoint {finetune_ckpt}: {unexpected[:5]}")
+        if is_partial:
+            missing_head = [k for k in missing if "mano_head" in k]
+            if missing_head:
+                raise RuntimeError(f"Missing mano_head keys in Plan B checkpoint: {missing_head[:5]}")
+        return ckpt if isinstance(ckpt, dict) else {}
+
     @staticmethod
     def _slice_vit_input(image: torch.Tensor) -> torch.Tensor:
         """Crop `(B, 3, 256, 256)` to `(B, 3, 256, 192)` as expected by HaMeR's ViT-H backbone."""
@@ -543,6 +583,99 @@ def extract_dataset_features(
     return {"features": features, "frame_id": all_frame_ids}
 
 
+@torch.inference_mode()
+def run_hamer_inference(
+    wrapper: HaMeRWrapper,
+    dataloader: Any,
+    device: torch.device | str | None = None,
+    use_amp: bool = True,
+    compute_errors: bool = True,
+) -> dict[str, Any]:
+    """Run batched HaMeR inference over a contract-format DataLoader (Task N2 & Table 1).
+
+    Predictions are returned on CPU in float32 following `data/contract.py` conventions
+    (meters, real camera frame, canonical right-hand space, DexYCB fingertips).
+
+    If ground-truth `"joints"` / `"verts"` are present in the batches and `compute_errors=True`,
+    also returns summary errors in millimeters (`mpjpe_mm`, `rrj_mm`, `mpvpe_mm`, `rrv_mm`,
+    `tip_rrj_mm`) in the `"summary"` dictionary.
+    """
+    if device is None:
+        device = next(wrapper.parameters()).device
+    device = torch.device(device)
+
+    wrapper.eval()
+    amp_enabled = use_amp and device.type == "cuda"
+
+    preds_acc: dict[str, list[torch.Tensor]] = {
+        "verts": [],
+        "joints": [],
+        "hand_rot": [],
+        "hand_trans": [],
+    }
+    frame_ids: list[str] = []
+
+    mpjpe_sum = rrj_sum = mpvpe_sum = rrv_sum = tip_rrj_sum = 0.0
+    n_joint_samples = 0
+    n_vert_samples = 0
+
+    for batch in dataloader:
+        gpu_batch = {
+            k: (v.to(device, non_blocking=True) if torch.is_tensor(v) else v)
+            for k, v in batch.items()
+            if k in ("image", "bbox_info", "K")
+        }
+        with torch.amp.autocast(device_type=device.type, dtype=torch.float16, enabled=amp_enabled):
+            out = wrapper(gpu_batch)
+
+        out_cpu = {k: out[k].detach().float().cpu() for k in preds_acc}
+        for k, tensor in out_cpu.items():
+            preds_acc[k].append(tensor)
+        if "frame_id" in batch:
+            frame_ids.extend(batch["frame_id"])
+
+        if compute_errors and "joints" in batch:
+            gt_j = batch["joints"].float().cpu()
+            pr_j = out_cpu["joints"]
+            bsz = gt_j.shape[0]
+            mpjpe_sum += (pr_j - gt_j).norm(dim=-1).mean(dim=-1).sum().item()
+            pr_j_rr = pr_j - pr_j[:, WRIST : WRIST + 1, :]
+            gt_j_rr = gt_j - gt_j[:, WRIST : WRIST + 1, :]
+            rrj_per_joint = (pr_j_rr - gt_j_rr).norm(dim=-1)
+            rrj_sum += rrj_per_joint.mean(dim=-1).sum().item()
+            tip_rrj_sum += rrj_per_joint[:, TIP_JOINT_INDICES].mean(dim=-1).sum().item()
+            n_joint_samples += bsz
+
+            if "verts" in batch:
+                gt_v = batch["verts"].float().cpu()
+                pr_v = out_cpu["verts"]
+                mpvpe_sum += (pr_v - gt_v).norm(dim=-1).mean(dim=-1).sum().item()
+                pr_v_rr = pr_v - pr_j[:, WRIST : WRIST + 1, :]
+                gt_v_rr = gt_v - gt_j[:, WRIST : WRIST + 1, :]
+                rrv_sum += (pr_v_rr - gt_v_rr).norm(dim=-1).mean(dim=-1).sum().item()
+                n_vert_samples += bsz
+
+    result: dict[str, Any] = {
+        k: torch.cat(v, dim=0) for k, v in preds_acc.items()
+    }
+    if frame_ids:
+        result["frame_id"] = frame_ids
+
+    if compute_errors and n_joint_samples > 0:
+        summary: dict[str, float] = {
+            "num_samples": float(n_joint_samples),
+            "mpjpe_mm": (mpjpe_sum / n_joint_samples) * 1000.0,
+            "rrj_mm": (rrj_sum / n_joint_samples) * 1000.0,
+            "tip_rrj_mm": (tip_rrj_sum / n_joint_samples) * 1000.0,
+        }
+        if n_vert_samples > 0:
+            summary["mpvpe_mm"] = (mpvpe_sum / n_vert_samples) * 1000.0
+            summary["rrv_mm"] = (rrv_sum / n_vert_samples) * 1000.0
+        result["summary"] = summary
+
+    return result
+
+
 def _run_self_tests() -> None:
     """Offline unit tests for camera geometry, fingertip replacement, and wrapper contract."""
     from data.contract import fake_batch
@@ -669,9 +802,29 @@ def _run_self_tests() -> None:
     # Feature extraction check (Task N6)
     feats = wrapper.extract_features(batch["image"])
     assert feats.shape == (B, HAMER_FEATURE_DIM)
-    extracted = extract_dataset_features(wrapper, [batch, fake_batch(batch_size=2, seed=8)], device="cpu", use_amp=False)
+    batch2 = fake_batch(batch_size=2, seed=8)
+    extracted = extract_dataset_features(wrapper, [batch, batch2], device="cpu", use_amp=False)
     assert extracted["features"].shape == (B + 2, HAMER_FEATURE_DIM)
     assert len(extracted["frame_id"]) == B + 2
+
+    # Batched inference check (Task N2)
+    inf = run_hamer_inference(wrapper, [batch, batch2], device="cpu", use_amp=False, compute_errors=True)
+    assert inf["verts"].shape == (B + 2, NUM_VERTICES, 3)
+    assert inf["joints"].shape == (B + 2, NUM_JOINTS, 3)
+    assert inf["hand_rot"].shape == (B + 2, NUM_MANO_ROTATIONS, 3, 3)
+    assert inf["hand_trans"].shape == (B + 2, 3)
+    assert len(inf["frame_id"]) == B + 2
+    assert inf["summary"]["num_samples"] == B + 2
+    assert all(torch.isfinite(torch.tensor(v)) for v in inf["summary"].values())
+
+    # Plan B partial checkpoint overlay check
+    import tempfile
+
+    with tempfile.TemporaryDirectory() as tmpdir:
+        ckpt_file = Path(tmpdir) / "plan_b.pt"
+        head_state = {k: v.clone() for k, v in wrapper.state_dict().items() if "mano_head" in k}
+        torch.save({"freeze_backbone": True, "model_state_dict": head_state}, ckpt_file)
+        wrapper.load_finetuned_weights(ckpt_file)
 
     # Freezing / checkpointing helpers
     wrapper.freeze_backbone()
