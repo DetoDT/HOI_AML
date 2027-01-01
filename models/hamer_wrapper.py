@@ -15,8 +15,10 @@ Self-test on CPU (without HaMeR installed), from the repository root:
 
 from __future__ import annotations
 
+import importlib
 import shutil
 import subprocess
+import sys
 from pathlib import Path
 from typing import Any
 
@@ -209,6 +211,32 @@ def download_hamer_checkpoint(target_dir: Path | str = DEFAULT_HAMER_DIR) -> tup
     return ckpt_path, config_path, mean_params_path
 
 
+def _ensure_hamer_importable(hamer_repo_dir: Path | str | None = None) -> None:
+    """Ensure the `hamer` repo root is on `sys.path` before importing `hamer.configs`.
+
+    On Colab, cloning `geopavlakos/hamer` into `/content/hamer` can shadow the inner
+    `hamer/` package with a namespace package when `/content` is on `sys.path`, or an
+    editable install may not refresh the active IPython kernel's path.
+    """
+    candidates = []
+    if hamer_repo_dir is not None:
+        candidates.append(Path(hamer_repo_dir))
+    candidates.extend([Path("/content/hamer_repo"), Path("/content/hamer")])
+
+    for repo_dir in candidates:
+        if (repo_dir / "hamer" / "configs" / "__init__.py").exists():
+            repo_str = str(repo_dir.resolve())
+            if repo_str not in sys.path:
+                sys.path.insert(0, repo_str)
+            # Clear any broken namespace package cached before sys.path was updated
+            loaded = sys.modules.get("hamer")
+            if loaded is not None and getattr(loaded, "__file__", None) is None:
+                for mod_name in [k for k in sys.modules if k == "hamer" or k.startswith("hamer.")]:
+                    del sys.modules[mod_name]
+            importlib.invalidate_caches()
+            return
+
+
 def load_raw_hamer(
     hamer_dir: Path | str = DEFAULT_HAMER_DIR,
     ckpt_path: Path | str | None = None,
@@ -217,23 +245,26 @@ def load_raw_hamer(
     mano_dir: Path | str = MANO_DIR,
     device: torch.device | str | None = None,
     download: bool = True,
+    hamer_repo_dir: Path | str | None = None,
 ) -> tuple[nn.Module, Any]:
     """Instantiate `hamer.models.hamer.HAMER` without detector or renderer and load its weights.
 
-    Requires `geopavlakos/hamer` installed in the Python environment (without detectron2/ViTPose):
-        git clone https://github.com/geopavlakos/hamer.git /content/hamer
-        pip install --no-deps -e /content/hamer
+    Requires `geopavlakos/hamer` cloned in `/content/hamer_repo` (or installed without detector deps):
+        git clone --depth 1 https://github.com/geopavlakos/hamer.git /content/hamer_repo
+        pip install -q timm einops yacs omegaconf hydra-core pytorch-lightning scikit-image pyrootutils
+        pip install -q --no-deps --no-build-isolation -e /content/hamer_repo
     """
+    _ensure_hamer_importable(hamer_repo_dir=hamer_repo_dir)
     try:
         from hamer.configs import get_config
         from hamer.models.hamer import HAMER
     except ImportError as exc:
         raise ImportError(
-            "The `hamer` package is not installed. On Colab, install HaMeR without detector "
+            "The `hamer` package is not importable. On Colab, install HaMeR without detector "
             "dependencies via:\n"
-            "  git clone https://github.com/geopavlakos/hamer.git /content/hamer\n"
+            "  git clone --depth 1 https://github.com/geopavlakos/hamer.git /content/hamer_repo\n"
             "  pip install -q timm einops yacs omegaconf hydra-core pytorch-lightning scikit-image pyrootutils\n"
-            "  pip install -q --no-deps -e /content/hamer"
+            "  pip install -q --no-deps --no-build-isolation -e /content/hamer_repo"
         ) from exc
 
     if ckpt_path is None or config_path is None or mean_params_path is None:
