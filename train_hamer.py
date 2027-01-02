@@ -88,14 +88,25 @@ def project_joints_to_crop(
 
 
 class HaMeRFineTuneLoss(nn.Module):
-    """Multi-task 3D + 2D + MANO rotation loss for fine-tuning HaMeR (no adversarial term)."""
+    """Multi-task 3D + 2D + MANO rotation loss for fine-tuning HaMeR (no adversarial term).
+
+    Reduction convention:
+    - The four native HaMeR terms (`kp3d`, `kp2d`, `global_orient`, `hand_pose`) follow
+      HaMeR's exact per-sample sum reduction (`sum` over joints/coords/matrix entries,
+      averaged over batch size `B`), so HaMeR's default weights `(0.05, 0.01, 0.001, 0.001)`
+      preserve the exact relative balance of the original paper while staying batch-size invariant.
+    - The two DexYCB-specific terms are scaled compatibly:
+      * `trans` uses per-sample `sum / B` over the 3 wrist coordinates (`w_trans=0.2`).
+      * `verts` uses element-wise `mean` over `(778, 3)` (`w_verts=1.0`, avoiding a 2334/63
+        scale explosion relative to the 21 joints).
+    """
 
     def __init__(
         self,
         w_kp3d: float = 0.05,
         w_kp2d: float = 0.01,
-        w_verts: float = 0.05,
-        w_trans: float = 0.05,
+        w_verts: float = 1.0,
+        w_trans: float = 0.2,
         w_global_orient: float = 0.001,
         w_hand_pose: float = 0.001,
     ) -> None:
@@ -112,26 +123,27 @@ class HaMeRFineTuneLoss(nn.Module):
         pred: dict[str, torch.Tensor],
         batch: dict[str, torch.Tensor],
     ) -> tuple[torch.Tensor, dict[str, float]]:
+        B = pred["joints"].shape[0]
         pred_wrist = pred["joints"][:, WRIST : WRIST + 1, :]
         gt_wrist = batch["joints"][:, WRIST : WRIST + 1, :]
 
-        # 1. Root-relative 3D keypoints (L1, in meters)
-        loss_kp3d = F.l1_loss(pred["joints"] - pred_wrist, batch["joints"] - gt_wrist)
+        # 1. Root-relative 3D keypoints (L1, sum over 21x3, mean over batch — matches HaMeR)
+        loss_kp3d = F.l1_loss(pred["joints"] - pred_wrist, batch["joints"] - gt_wrist, reduction="sum") / B
 
-        # 2. Root-relative 3D vertices (L1, in meters; supervises shape without betas)
-        loss_verts = F.l1_loss(pred["verts"] - pred_wrist, batch["verts"] - gt_wrist)
+        # 2. Root-relative 3D vertices (L1 mean over 778x3; supervises shape without betas)
+        loss_verts = F.l1_loss(pred["verts"] - pred_wrist, batch["verts"] - gt_wrist, reduction="mean")
 
-        # 3. 2D keypoint reprojection in normalized crop coordinates [-0.5, 0.5]
+        # 3. 2D keypoint reprojection in [-0.5, 0.5] (L1, sum over 21x2, mean over batch — matches HaMeR)
         pred_kp2d = project_joints_to_crop(pred["joints"], batch["bbox_info"], K=batch.get("K"))
         gt_kp2d = project_joints_to_crop(batch["joints"], batch["bbox_info"], K=batch.get("K"))
-        loss_kp2d = F.l1_loss(pred_kp2d, gt_kp2d)
+        loss_kp2d = F.l1_loss(pred_kp2d, gt_kp2d, reduction="sum") / B
 
-        # 4. Global wrist translation in camera frame (L1, in meters)
-        loss_trans = F.l1_loss(pred["hand_trans"], batch["hand_trans"])
+        # 4. Global wrist translation in camera frame (L1, sum over 3 coords, mean over batch)
+        loss_trans = F.l1_loss(pred["hand_trans"], batch["hand_trans"], reduction="sum") / B
 
-        # 5. MANO rotation matrices (MSE)
-        loss_global_orient = F.mse_loss(pred["hand_rot"][:, 0], batch["hand_rot"][:, 0])
-        loss_hand_pose = F.mse_loss(pred["hand_rot"][:, 1:], batch["hand_rot"][:, 1:])
+        # 5. MANO rotation matrices (MSE, sum over 1x3x3 and 15x3x3, mean over batch — matches HaMeR)
+        loss_global_orient = F.mse_loss(pred["hand_rot"][:, 0], batch["hand_rot"][:, 0], reduction="sum") / B
+        loss_hand_pose = F.mse_loss(pred["hand_rot"][:, 1:], batch["hand_rot"][:, 1:], reduction="sum") / B
 
         total = (
             self.w_kp3d * loss_kp3d
@@ -411,11 +423,11 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument("--grad-checkpoint", action="store_true", help="Plan A: enable ViT gradient checkpointing")
     parser.add_argument("--no-amp", action="store_true", help="Disable mixed precision FP16 on CUDA")
 
-    # Loss weights (HaMeR defaults + root-relative vertices and global translation)
+    # Loss weights: exact HaMeR weights (sum-over-sample / B) + DexYCB verts (mean) & trans (sum/B)
     parser.add_argument("--w-kp3d", type=float, default=0.05)
     parser.add_argument("--w-kp2d", type=float, default=0.01)
-    parser.add_argument("--w-verts", type=float, default=0.05)
-    parser.add_argument("--w-trans", type=float, default=0.05)
+    parser.add_argument("--w-verts", type=float, default=1.0)
+    parser.add_argument("--w-trans", type=float, default=0.2)
     parser.add_argument("--w-global-orient", type=float, default=0.001)
     parser.add_argument("--w-hand-pose", type=float, default=0.001)
 
