@@ -343,6 +343,7 @@ class HaMeRWrapper(nn.Module):
         download: bool = True,
         freeze_backbone: bool = False,
         freeze_all: bool = False,
+        hamer_repo_dir: Path | str | None = None,
     ) -> "HaMeRWrapper":
         """Load pretrained HaMeR without detector dependencies and wrap it."""
         hamer_model, model_cfg = load_raw_hamer(
@@ -353,6 +354,7 @@ class HaMeRWrapper(nn.Module):
             mano_dir=mano_dir,
             device=device,
             download=download,
+            hamer_repo_dir=hamer_repo_dir,
         )
         wrapper = cls(hamer_model, model_cfg=model_cfg)
         if freeze_all:
@@ -817,14 +819,26 @@ def _run_self_tests() -> None:
     assert inf["summary"]["num_samples"] == B + 2
     assert all(torch.isfinite(torch.tensor(v)) for v in inf["summary"].values())
 
-    # Plan B partial checkpoint overlay check
+    # Plan B partial checkpoint overlay & load_finetuned signature check
     import tempfile
+    from unittest.mock import patch
 
     with tempfile.TemporaryDirectory() as tmpdir:
         ckpt_file = Path(tmpdir) / "plan_b.pt"
         head_state = {k: v.clone() for k, v in wrapper.state_dict().items() if "mano_head" in k}
         torch.save({"freeze_backbone": True, "model_state_dict": head_state}, ckpt_file)
         wrapper.load_finetuned_weights(ckpt_file)
+
+        captured_kwargs: dict[str, Any] = {}
+
+        def _fake_load_raw_hamer(**kwargs: Any) -> tuple[nn.Module, None]:
+            captured_kwargs.update(kwargs)
+            return _DummyHaMeR(), None
+
+        with patch.object(sys.modules[__name__], "load_raw_hamer", side_effect=_fake_load_raw_hamer):
+            loaded = HaMeRWrapper.load_finetuned(ckpt_file, hamer_repo_dir="/tmp/mock_hamer_repo", download=False)
+        assert isinstance(loaded, HaMeRWrapper)
+        assert captured_kwargs["hamer_repo_dir"] == "/tmp/mock_hamer_repo"
 
     # Freezing / checkpointing helpers
     wrapper.freeze_backbone()
